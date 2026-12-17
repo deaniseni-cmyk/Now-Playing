@@ -1,0 +1,9 @@
+# Signing secrets — never upload these
+nowplaying.keystore
+signing-password.txt
+*.keystore
+*.jks
+
+# Build output
+build/
+*.apk

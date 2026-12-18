@@ -18,9 +18,23 @@ session, and shows synced lyrics that light up word by word as they're sung.
 - **Song-start prompt** — when a new song starts and the app isn't open, a
   notification asks *"Do you want to use Now Playing?"* with Open / Not now
   actions. Can be turned off in settings.
+- **Now Bar lyric pill (beta, 1.6)** — while a song plays, an Android Live
+  Update shows the current lyric line and song progress in Samsung's Now Bar
+  (lock screen), with Play/Pause, Next and Hide actions. It replaces the
+  song-start prompt while enabled. On Samsung phones it may need
+  Settings → Developer options → *Live notifications for all apps* turned on,
+  because Samsung normally approves Now Bar apps individually. When One UI
+  9.5 moves the Now Bar pill around the selfie camera, this same Live Update
+  becomes the Dynamic Island-style pill.
 - **Android Auto** — appears as a media app in the car, mirroring the playing
   song with synced lyrics in the playback queue. Tap a line to seek to it;
   play, pause, skip, and seek are forwarded to the source app.
+- **Real bars (microphone, beta)** — the visualizer bars can listen through
+  the microphone so they move with the actual song playing from the speaker,
+  no screen-share popup. With headphones the microphone hears the room
+  instead. Off by default; nothing is recorded or saved.
+- **Clean icon set** — one rounded icon family across the app, the Now Bar
+  pill, and the home-screen icon.
 - **Ambient design** — album-art-driven background, audio visualizer, Inter
   typeface, and Ambient / Mini / Widget layouts.
 
@@ -32,8 +46,9 @@ session, and shows synced lyrics that light up word by word as they're sung.
   title and artist.
 - If translation is enabled, lyric text is sent to Google Translate
   (MyMemory as a fallback) and cached on the device.
-- The visualizer reads audio output levels only — nothing is recorded or
-  sent anywhere.
+- The visualizer reads audio levels only — nothing is recorded or sent
+  anywhere. The optional microphone mode analyses sound levels on the
+  device and discards the samples.
 
 ## Permissions
 

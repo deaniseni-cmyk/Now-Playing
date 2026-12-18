@@ -77,6 +77,9 @@ public class MainActivity extends Activity {
         super.onResume();
         foreground = true;
         cancelPrompt();
+        // Opening the app un-hides the pill for the current song.
+        getSharedPreferences(MediaListener.PREFS, Context.MODE_PRIVATE)
+                .edit().remove("nowBarHiddenKey").apply();
         handler.removeCallbacks(tick);
         handler.post(tick);
         requestMissingPermissions();
@@ -149,6 +152,24 @@ public class MainActivity extends Activity {
 
                 @Override
                 public void onFftDataCapture(Visualizer visualizer, byte[] fft, int rate) {
+                    if (MicService.fresh()) {
+                        float[] lv = MicService.levels;
+                        StringBuilder cb = new StringBuilder("[");
+                        for (int i = 0; i < 40; i++) {
+                            cb.append(String.format(Locale.US, "%.3f",
+                                    lv[Math.min(lv.length - 1, i)]));
+                            if (i < 39) cb.append(',');
+                        }
+                        cb.append(']');
+                        final String cjs = "window.onFft&&window.onFft(" + cb + ")";
+                        handler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (web != null) web.evaluateJavascript(cjs, null);
+                            }
+                        });
+                        return;
+                    }
                     int bins = fft.length / 2;
                     StringBuilder sb = new StringBuilder("[");
                     for (int i = 0; i < 40; i++) {
@@ -314,6 +335,54 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     cancelPrompt();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setNowBarEnabled(final boolean enabled) {
+            getSharedPreferences(MediaListener.PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("nowBarEnabled", enabled)
+                    .apply();
+            if (!enabled) handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    NotificationManager nm = (NotificationManager)
+                            getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(NowBar.NOTIF_ID);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setMicBarsEnabled(final boolean enabled) {
+            getSharedPreferences(MediaListener.PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("micBarsEnabled", enabled)
+                    .apply();
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (enabled) {
+                        if (MicService.running) return;
+                        if (checkSelfPermission(
+                                "android.permission.RECORD_AUDIO")
+                                != PackageManager.PERMISSION_GRANTED) {
+                            requestMissingPermissions();
+                            return;
+                        }
+                        Intent service = new Intent(MainActivity.this,
+                                MicService.class);
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            startForegroundService(service);
+                        } else {
+                            startService(service);
+                        }
+                    } else {
+                        stopService(new Intent(MainActivity.this,
+                                MicService.class));
+                    }
                 }
             });
         }

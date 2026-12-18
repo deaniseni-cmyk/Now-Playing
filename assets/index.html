@@ -37,7 +37,7 @@ h1{font-size:26px;font-weight:700;letter-spacing:-.025em;line-height:1.15;white-
 .sub{font-size:15px;color:var(--fg2);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pop{animation:pop .75s var(--spring) both}
 @keyframes pop{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
-#badge{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff;transition:background .5s,transform .6s var(--spring)}
+#badge{flex:none;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.02em;color:rgba(255,255,255,.62);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.10);transition:transform .6s var(--spring)}
 #badge.pop{animation:pop .75s var(--spring) both}
 #lyr{grid-area:lyr;height:96px;position:relative;overflow:hidden;transition:opacity .5s;-webkit-mask-image:linear-gradient(#0000,#000 22%,#000 78%,#0000);mask-image:linear-gradient(#0000,#000 22%,#000 78%,#0000)}
 #lyr.none{opacity:0}
@@ -79,7 +79,7 @@ body[data-mode=full] .meta{text-align:left}
 body[data-mode=mini] #card{left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(94vw,640px);height:78px;padding:10px 12px;border-radius:24px;background:var(--glass);-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5);border:1px solid var(--line);box-shadow:0 20px 50px -20px rgba(0,0,0,.6);grid-template-columns:56px minmax(0,1fr) auto;column-gap:14px;align-items:center;grid-template-areas:"art meta ctl"}
 body[data-mode=mini] .art{border-radius:14px;box-shadow:0 6px 16px -6px rgba(0,0,0,.5)}
 body[data-mode=mini] h1{font-size:15.5px}body[data-mode=mini] .sub{font-size:13px;margin-top:1px}
-body[data-mode=mini] #badge{width:22px;height:22px;font-size:10px}
+body[data-mode=mini] #badge{padding:3px 8px;font-size:9px}
 body[data-mode=mini] #lyr,body[data-mode=mini] #viz,body[data-mode=mini] .prog span{display:none}
 body[data-mode=mini] .prog{position:absolute;left:18px;right:18px;bottom:5px;display:block}
 body[data-mode=mini] .bar{height:8px}body[data-mode=mini] .bar b{height:2px}
@@ -138,23 +138,23 @@ select.lang option{color:#111}
 <div id="bg"><i></i></div>
 
 <main id="card">
-  <div class="art"><div class="ph"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><img id="a1" alt=""><img id="a2" alt=""></div>
+  <div class="art"><div class="ph"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 10v4M9.5 7v10M14 4.5v15M18.5 8.5v7"/></svg></div><img id="a1" alt=""><img id="a2" alt=""></div>
   <div class="info">
     <div class="meta"><div class="titles"><h1 id="t">Nothing playing</h1><div class="sub" id="s">&nbsp;</div></div><div id="badge"></div></div>
     <div id="lyr" class="none"></div>
     <canvas id="viz"></canvas>
     <div class="prog"><span id="el">0:00</span><div class="bar" id="bar"><b><i id="fill"></i></b></div><span id="rem">-0:00</span></div>
     <div class="ctl">
-      <button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
-      <button id="pp" class="pp" aria-label="Play/Pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
-      <button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+      <button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M18.4 6.8 Q18.4 5.2 16.9 6.1 L10.1 10.6 Q8.8 12 10.1 13.4 L16.9 17.9 Q18.4 18.8 18.4 17.2 Z M6.050000000000001 6 h0.0 a1.35 1.35 0 0 1 1.35 1.35 v9.3 a1.35 1.35 0 0 1 -1.35 1.35 h-0.0 a1.35 1.35 0 0 1 -1.35 -1.35 v-9.3 a1.35 1.35 0 0 1 1.35 -1.35 z"/></svg></button>
+      <button id="pp" class="pp" aria-label="Play/Pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M9 6.6 Q9 5 10.6 5.9 L17.9 10.6 Q19.2 12 17.9 13.4 L10.6 18.1 Q9 19 9 17.4 Z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M8.7 5.5 h0.0 a1.7 1.7 0 0 1 1.7 1.7 v9.6 a1.7 1.7 0 0 1 -1.7 1.7 h-0.0 a1.7 1.7 0 0 1 -1.7 -1.7 v-9.6 a1.7 1.7 0 0 1 1.7 -1.7 z M15.299999999999999 5.5 h0.0 a1.7 1.7 0 0 1 1.7 1.7 v9.6 a1.7 1.7 0 0 1 -1.7 1.7 h-0.0 a1.7 1.7 0 0 1 -1.7 -1.7 v-9.6 a1.7 1.7 0 0 1 1.7 -1.7 z"/></svg></button>
+      <button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M5.6 6.8 Q5.6 5.2 7.1 6.1 L13.9 10.6 Q15.2 12 13.9 13.4 L7.1 17.9 Q5.6 18.8 5.6 17.2 Z M17.950000000000003 6 h0.0 a1.35 1.35 0 0 1 1.35 1.35 v9.3 a1.35 1.35 0 0 1 -1.35 1.35 h-0.0 a1.35 1.35 0 0 1 -1.35 -1.35 v-9.3 a1.35 1.35 0 0 1 1.35 -1.35 z"/></svg></button>
     </div>
   </div>
 </main>
 <div id="idle"><div>Nothing playing<br><small style="opacity:.7">Start music in any app</small></div></div>
 
 <div id="trBadge">Translated · beta</div>
-<button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+<button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 8h9M17.5 8H20M4 16h3.5M12 16h8"/><circle cx="15.2" cy="8" r="2.3"/><circle cx="9.7" cy="16" r="2.3"/></svg></button>
 <div id="scrim"></div>
 <div id="sheet">
   <div class="grab"></div>
@@ -162,10 +162,14 @@ select.lang option{color:#111}
   <h3>Background</h3><div class="seg" data-k="bg"><button data-v="ambient">Ambient</button><button data-v="dark">Dark</button><button data-v="light">Light</button><button data-v="clear">Clear</button></div>
   <h3>Display</h3>
   <div class="row"><span>Visualizer</span><div class="sw" data-t="viz"></div></div>
+  <div class="row"><span>Real bars (microphone) <small style="opacity:.6">beta</small></span><div class="sw" data-t="micbars"></div></div>
   <div class="row"><span>Synced lyrics</span><div class="sw" data-t="lyrics"></div></div>
   <div class="row"><span>Ask when a song starts</span><div class="sw" data-t="prompt"></div></div>
+  <div class="row"><span>Now Bar lyric pill <small style="opacity:.6">beta</small></span><div class="sw" data-t="nowbar"></div></div>
   <div class="row"><span>Translate lyrics <small style="opacity:.6">beta</small></span><div class="sw" data-t="translate"></div></div>
   <h3>Lyrics language</h3><select class="lang" id="tlang"></select>
+  <p class="note">The Now Bar pill shows the current lyric line on your lock screen while a song plays (it replaces the song-start prompt). If it doesn't appear on Samsung, enable Settings → Developer options → Live notifications for all apps.</p>
+  <p class="note">Real bars lets the microphone hear the music from your speaker so the bars move with the actual song — no screen-share popup. With headphones it hears the room instead. Nothing is recorded or saved.</p>
   <p class="note">Translation is a beta feature — it may not always be accurate. Turn it off above to see the original lyrics.</p>
   <h3>Source</h3><div class="seg" data-k="source"><button data-v="live">Live (phone media)</button><button data-v="demo">Demo</button></div>
   <div id="liveBox"><p class="note" id="liveNote"></p><button class="cta hide" id="grant">Grant media access</button></div>
@@ -173,7 +177,7 @@ select.lang option{color:#111}
     <h3>Demo tracks</h3><div class="tracks" id="tracks"></div>
     <h3>Simulated platform</h3><div class="seg" data-k="plat" id="plats" style="flex-wrap:wrap"></div>
   </div>
-  <p class="note" style="text-align:center;margin-top:22px;opacity:.7">Now Playing 1.5</p>
+  <p class="note" style="text-align:center;margin-top:22px;opacity:.7">Now Playing 1.6</p>
 </div>
 
 <script>
@@ -183,7 +187,7 @@ const PLAT={
  spotify:{n:'Spotify',c:'#1db954',g:'S'},apple:{n:'Apple Music',c:'#fa2d48',g:'♪'},ytm:{n:'YouTube Music',c:'#ff1f1f',g:'▶'},
  tidal:{n:'Tidal',c:'#111',g:'T'},amazon:{n:'Amazon Music',c:'#1a98ff',g:'a'},soundcloud:{n:'SoundCloud',c:'#ff5500',g:'☁'},local:{n:'Local player',c:'#6b6f7b',g:'♫'}};
 const PKG={'com.spotify.music':'spotify','com.apple.android.music':'apple','com.google.android.apps.youtube.music':'ytm','com.aspiro.tidal':'tidal','com.amazon.mp3':'amazon','com.soundcloud.android':'soundcloud'};
-let S=Object.assign({mode:'full',bg:'ambient',viz:true,lyrics:true,prompt:true,translate:true,tlang:'auto',source:N?'live':'demo',plat:'spotify'},JSON.parse(localStorage.getItem('np2')||'{}'));
+let S=Object.assign({mode:'full',bg:'ambient',viz:true,micbars:false,lyrics:true,prompt:true,nowbar:true,translate:true,tlang:'auto',source:N?'live':'demo',plat:'spotify'},JSON.parse(localStorage.getItem('np2')||'{}'));
 if(!N)S.source='demo';
 const save=()=>{try{localStorage.setItem('np2',JSON.stringify(S))}catch(e){}};
 
@@ -229,7 +233,7 @@ function palette(img){try{const c=document.createElement('canvas');c.width=c.hei
 
 /* ---------- track change ---------- */
 function pop(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop')}
-function badge(pk){const p=PLAT[pk]||PLAT.local,b=$('#badge');b.style.background=p.c;b.textContent=p.g;b.title=p.n;pop(b)}
+function badge(pk){const p=PLAT[pk]||PLAT.local,b=$('#badge');b.textContent=p.n;pop(b)}
 function setTrack(t,pk){const key=t?t.key||t.id:'';if(key===curKey)return;curKey=key;track=t;lyr=[];lyrSrc=[];lyrIdx=-2;lyrWordIdx=-2;lyrWordNodes=[];
  $('#idle').classList.toggle('on',!t);
  if(!t){$('#t').textContent='Nothing playing';$('#s').innerHTML='&nbsp;';showArt(null);renderLyr();return}
@@ -378,6 +382,8 @@ function apply(){const b=document.body;b.dataset.bg=S.bg;
  document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',String(S[g.dataset.k])===x.dataset.v)));
  document.querySelectorAll('.sw').forEach(x=>x.classList.toggle('on',!!S[x.dataset.t]));const tl=$('#tlang');if(tl&&tl.value!==S.tlang)tl.value=S.tlang;
  $('#liveBox').classList.toggle('hide',S.source!=='live');$('#demoBox').classList.toggle('hide',S.source!=='demo');updLive();renderLyr();if(N&&N.setPromptEnabled)try{N.setPromptEnabled(S.prompt!==false)}catch(e){}
+ if(N&&N.setNowBarEnabled)try{N.setNowBarEnabled(S.nowbar!==false)}catch(e){}
+ if(N&&N.setMicBarsEnabled)try{N.setMicBarsEnabled(!!S.micbars)}catch(e){}
  if(N&&N.setLyricsTranslation)try{N.setLyricsTranslation(S.translate!==false,targetLang())}catch(e){}
  const ts=(S.translate!==false)+'|'+S.tlang;
  if(window.__lastTrans&&window.__lastTrans!==ts&&lyrSrc.length)applyLyrics(curKey);

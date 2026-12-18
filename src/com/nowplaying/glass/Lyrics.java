@@ -1,9 +1,14 @@
 package com.nowplaying.glass;
 
+import android.content.Context;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -49,6 +54,16 @@ final class Lyrics {
         return current;
     }
 
+    /** Next lyric line after the current one, or "" if unknown. */
+    static synchronized String nextLine(String key, long positionMs) {
+        List<Object[]> lines = CACHE.get(key);
+        if (lines == null || lines.isEmpty()) return "";
+        for (Object[] line : lines) {
+            if ((Long) line[0] > positionMs) return (String) line[1];
+        }
+        return "";
+    }
+
     static synchronized boolean has(String key) {
         return CACHE.containsKey(key);
     }
@@ -63,7 +78,7 @@ final class Lyrics {
     }
 
     /** Fetches synced lyrics once per song, then calls back (any thread). */
-    static void fetch(final String key, final String title, final String artist,
+    static void fetch(final Context ctx, final String key, final String title, final String artist,
                       final String album, final long durationSec, final Callback cb) {
         synchronized (Lyrics.class) {
             if (CACHE.containsKey(key) || FETCHING.contains(key)) return;
@@ -72,10 +87,13 @@ final class Lyrics {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                List<Object[]> lines = new ArrayList<>();
-                try {
-                    lines = lookup(title, artist, album, durationSec);
-                } catch (Exception ignored) {
+                List<Object[]> lines = loadCache(ctx, key);
+                if (lines.isEmpty()) {
+                    try {
+                        lines = lookup(title, artist, album, durationSec);
+                    } catch (Exception ignored) {
+                    }
+                    if (!lines.isEmpty()) saveCache(ctx, key, lines);
                 }
                 synchronized (Lyrics.class) {
                     CACHE.put(key, lines);
@@ -86,6 +104,67 @@ final class Lyrics {
         }, "np-lyrics").start();
     }
 
+    // ----- offline file cache (cacheDir/lyrics, ~60 songs, oldest pruned) -----
+    private static File cacheFile(Context ctx, String key) {
+        try {
+            java.security.MessageDigest md =
+                    java.security.MessageDigest.getInstance("SHA-1");
+            byte[] digest = md.digest(key.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest) hex.append(String.format("%02x", b));
+            File dir = new File(ctx.getCacheDir(), "lyrics");
+            if (!dir.exists()) dir.mkdirs();
+            return new File(dir, hex + ".txt");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static List<Object[]> loadCache(Context ctx, String key) {
+        List<Object[]> lines = new ArrayList<>();
+        if (ctx == null) return lines;
+        try {
+            File f = cacheFile(ctx, key);
+            if (f == null || !f.exists()) return lines;
+            BufferedReader r = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(f), StandardCharsets.UTF_8));
+            String raw;
+            while ((raw = r.readLine()) != null) {
+                int tab = raw.indexOf('\t');
+                if (tab <= 0) continue;
+                lines.add(new Object[]{Long.parseLong(raw.substring(0, tab)),
+                        raw.substring(tab + 1)});
+            }
+            r.close();
+            f.setLastModified(System.currentTimeMillis());
+        } catch (Exception ignored) {
+            lines.clear();
+        }
+        return lines;
+    }
+
+    private static void saveCache(Context ctx, String key, List<Object[]> lines) {
+        if (ctx == null) return;
+        try {
+            File f = cacheFile(ctx, key);
+            if (f == null) return;
+            FileOutputStream out = new FileOutputStream(f);
+            for (Object[] line : lines) {
+                String text = ((String) line[1]).replace('\n', ' ').replace('\t', ' ');
+                out.write((line[0] + "\t" + text + "\n")
+                        .getBytes(StandardCharsets.UTF_8));
+            }
+            out.close();
+            File[] files = f.getParentFile().listFiles();
+            if (files != null && files.length > 60) {
+                java.util.Arrays.sort(files,
+                        (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+                for (int i = 0; i < files.length - 60; i++) files[i].delete();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     private static List<Object[]> lookup(String title, String artist, String album,
                                          long durationSec) throws Exception {
         StringBuilder q = new StringBuilder("https://lrclib.net/api/get?")
@@ -94,7 +173,11 @@ final class Lyrics {
         if (album != null && !album.isEmpty()) q.append("&album_name=").append(enc(album));
         if (durationSec > 0) q.append("&duration=").append(durationSec);
         JSONObject j = getJsonObject(q.toString());
-        List<Object[]> lines = parse(j);
+        if (j != null && durationSec > 0 && j.optLong("duration", 0) > 0
+                && Math.abs(j.optLong("duration", 0) - durationSec) > 25) {
+            j = null; // wrong version of the song
+        }
+        List<Object[]> lines = parse(j, durationSec);
         if (!lines.isEmpty()) return lines;
 
         // Fall back to search and pick the synced result closest in duration.
@@ -108,17 +191,19 @@ final class Lyrics {
             JSONObject item = results.optJSONObject(i);
             if (item == null) continue;
             String synced = item.optString("syncedLyrics", "");
-            if (synced.isEmpty()) continue;
-            long diff = Math.abs(item.optLong("duration", 0) - durationSec);
+            String plain = item.optString("plainLyrics", "");
+            if (synced.isEmpty() && plain.isEmpty()) continue;
+            long diff = Math.abs(item.optLong("duration", 0) - durationSec)
+                    + (synced.isEmpty() ? 1000 : 0); // synced strongly preferred
             if (diff < bestDiff) {
                 bestDiff = diff;
                 best = item;
             }
         }
-        return parse(best);
+        return parse(best, durationSec);
     }
 
-    private static List<Object[]> parse(JSONObject j) {
+    private static List<Object[]> parse(JSONObject j, long durationSec) {
         List<Object[]> lines = new ArrayList<>();
         if (j == null) return lines;
         if (j.optBoolean("instrumental", false)) {
@@ -126,7 +211,47 @@ final class Lyrics {
             return lines;
         }
         String synced = j.optString("syncedLyrics", "");
-        if (synced.isEmpty()) return lines;
+        if (synced.isEmpty()) {
+            // Plain lyrics only: spread lines across the song by syllable
+            // weight so the pill still shows roughly the right line.
+            String plain = j.optString("plainLyrics", "");
+            if (plain.isEmpty()) return lines;
+            List<String> texts = new ArrayList<>();
+            List<Double> weights = new ArrayList<>();
+            double gap = 0, total = 0;
+            for (String rawLine : plain.split("\n")) {
+                String text = rawLine.trim();
+                if (text.isEmpty() || (text.startsWith("[") && text.endsWith("]"))) {
+                    gap += 1;
+                    continue;
+                }
+                double w = 2 + gap * 6;
+                for (String word : text.split("\\s+")) {
+                    int syl = 0;
+                    boolean inVowel = false;
+                    for (char ch : word.toLowerCase().toCharArray()) {
+                        boolean vowel = "aeiouyæøå".indexOf(ch) >= 0;
+                        if (vowel && !inVowel) syl++;
+                        inVowel = vowel;
+                    }
+                    w += Math.max(1, syl);
+                }
+                texts.add(text);
+                weights.add(w);
+                total += w;
+                gap = 0;
+            }
+            if (texts.isEmpty() || total <= 0) return lines;
+            long dur = durationSec > 30 ? durationSec : texts.size() * 4L + 20;
+            double start = Math.min(15, Math.max(4, dur * 0.07));
+            double end = dur - Math.min(12, Math.max(3, dur * 0.04));
+            double t = start;
+            for (int i = 0; i < texts.size(); i++) {
+                lines.add(new Object[]{(long) (t * 1000), texts.get(i)});
+                t += (end - start) * weights.get(i) / total;
+            }
+            return lines;
+        }
         for (String raw : synced.split("\n")) {
             Matcher m = LRC_TIME.matcher(raw);
             List<Long> times = new ArrayList<>();

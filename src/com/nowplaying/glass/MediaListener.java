@@ -18,6 +18,7 @@ import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -48,6 +49,10 @@ public class MediaListener extends NotificationListenerService {
     private Visualizer viz;
     private volatile float[] levels = new float[24];
     private String accentKey = "";
+    private String lastWidgetState = "";
+    private String lastAodLine = null;
+    private String lastWatchLine = null;
+    private String lastDailyLine = "";
     private int accentColor = 0xFF7B2FF7;
 
     private final Runnable poll = new Runnable() {
@@ -109,7 +114,30 @@ public class MediaListener extends NotificationListenerService {
     public void onNotificationPosted(StatusBarNotification sbn) {
         // A media notification appearing/changing usually means a song just
         // started or changed, so check right away instead of waiting to poll.
-        if (sbn != null && !getPackageName().equals(sbn.getPackageName())) checkSoon();
+        if (sbn == null || getPackageName().equals(sbn.getPackageName())) return;
+        try {
+            Notification n = sbn.getNotification();
+            if (n != null && Notification.CATEGORY_TRANSPORT.equals(n.category)) {
+                android.os.Bundle ex = n.extras;
+                String t = ex == null ? "" : String.valueOf(ex.getCharSequence(Notification.EXTRA_TITLE));
+                String a = ex == null ? "" : String.valueOf(ex.getCharSequence(Notification.EXTRA_TEXT));
+                if (t != null && !t.isEmpty() && !"null".equals(t)) {
+                    org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("key", sbn.getPackageName() + "|" + t + "|" + a + "|");
+                    o.put("pkg", sbn.getPackageName());
+                    o.put("title", t);
+                    o.put("artist", a == null || "null".equals(a) ? "" : a);
+                    o.put("album", "");
+                    o.put("duration", 0);
+                    o.put("playing", false);
+                    o.put("position", 0);
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putString("lastNotifTrack", o.toString()).apply();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        checkSoon();
     }
 
     private void checkSoon() {
@@ -126,6 +154,13 @@ public class MediaListener extends NotificationListenerService {
             if (controller == null) {
                 stopViz();
                 cancelNowBar();
+                cancelAod();
+                cancelWatch();
+                PartyServer.update("", "", "", "", false);
+                if (!"".equals(lastWidgetState)) {
+                    lastWidgetState = "";
+                    NowWidget.update(this, "", "", "", null);
+                }
                 // Forget the last prompted song after a minute of silence so
                 // playing it again later asks again.
                 if (lastPlayingAt > 0 && System.currentTimeMillis() - lastPlayingAt > 60000L) {
@@ -145,6 +180,57 @@ public class MediaListener extends NotificationListenerService {
                     && state.getState() == PlaybackState.STATE_PLAYING;
             if (playing) lastPlayingAt = System.currentTimeMillis();
 
+            // ----- shared position + lyric line (offset applied) -----
+            long durationSec = md.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000L;
+            long positionMs = 0L;
+            if (state != null) {
+                positionMs = state.getPosition();
+                if (playing) {
+                    positionMs += (long) (state.getPlaybackSpeed()
+                            * (SystemClock.elapsedRealtime()
+                                    - state.getLastPositionUpdateTime()));
+                }
+                if (positionMs < 0) positionMs = 0;
+            }
+            if (!Lyrics.has(key)) {
+                Lyrics.fetch(this, key, title, artist, album, durationSec,
+                        new Lyrics.Callback() {
+                            @Override
+                            public void onLyricsReady(String readyKey) {
+                                handler.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        lastNowBarLine = null;
+                                        lastWidgetState = "";
+                                        lastAodLine = null;
+                                        check();
+                                    }
+                                });
+                            }
+                        });
+            }
+            float offsetSec = prefs.getFloat("offset:" + key, 0f);
+            String line = Lyrics.currentLine(key,
+                    positionMs - Math.round(offsetSec * 1000f));
+
+            checkSleepTimer(prefs, controller, key, playing, positionMs, durationSec);
+
+            String widgetState = key + "|" + line;
+            if (!widgetState.equals(lastWidgetState)) {
+                lastWidgetState = widgetState;
+                Bitmap wArt = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                if (wArt == null) wArt = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                NowWidget.update(this, title, artist, line, wArt);
+            }
+
+            updateAod(prefs, title, artist, line, playing);
+            updateWatch(prefs, title, artist, line, playing);
+            PartyServer.update(title, artist, line,
+                    Lyrics.nextLine(key,
+                            positionMs - Math.round(offsetSec * 1000f)),
+                    playing);
+            stashDailyLine(prefs, title, artist, line);
+
             // ----- Now Bar pill (Live Update) -----
             String hiddenKey = prefs.getString("nowBarHiddenKey", "");
             boolean hidden = key.equals(hiddenKey);
@@ -154,8 +240,8 @@ public class MediaListener extends NotificationListenerService {
             // Pill posts even while the app is open, so Dean can swipe down
             // and see it; Samsung shows it in the Now Bar on home/lock.
             if (nowBarEnabled && !hidden) {
-                updateNowBar(controller, md, state, key, title, artist, album,
-                        playing);
+                updateNowBar(controller, md, key, title, artist, album,
+                        playing, positionMs, durationSec, line);
             } else {
                 cancelNowBar();
             }
@@ -191,46 +277,20 @@ public class MediaListener extends NotificationListenerService {
     }
 
     private void updateNowBar(MediaController controller, MediaMetadata md,
-                              PlaybackState state, String key, String title,
-                              String artist, String album, boolean playing) {
-        long durationSec = md.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000L;
-        long positionMs = 0L;
-        if (state != null) {
-            positionMs = state.getPosition();
-            if (playing) {
-                positionMs += (long) (state.getPlaybackSpeed()
-                        * (SystemClock.elapsedRealtime()
-                                - state.getLastPositionUpdateTime()));
-            }
-            if (positionMs < 0) positionMs = 0;
-        }
-
-        if (!Lyrics.has(key)) {
-            Lyrics.fetch(key, title, artist, album, durationSec, new Lyrics.Callback() {
-                @Override
-                public void onLyricsReady(String readyKey) {
-                    handler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            lastNowBarLine = null; // force a refresh with lyrics
-                            check();
-                        }
-                    });
-                }
-            });
-        }
-        String line = Lyrics.currentLine(key, positionMs);
-
+                              String key, String title,
+                              String artist, String album, boolean playing,
+                              long positionMs, long durationSec, String line) {
         long now = System.currentTimeMillis();
         long positionSec = positionMs / 1000L;
-        long bucket = positionMs / 1000L; // pill countdown ticks per second
+        int pillMs = Math.max(300, getSharedPreferences(PREFS, MODE_PRIVATE).getInt("pillSpeedMs", 1000));
+        long bucket = positionMs / pillMs;
         boolean structural = !key.equals(lastNowBarKey)
                 || !line.equals(lastNowBarLine)
                 || playing != lastNowBarPlaying;
         // Re-post on real changes and once per countdown second. The post
         // is cheap now (small bitmaps), so Samsung shouldn't stutter.
         if (!structural && bucket == lastNowBarBucket) return;
-        if (!structural && now - lastNowBarPostAt < 900L) return;
+        if (!structural && now - lastNowBarPostAt < pillMs - 100L) return;
 
         Bitmap art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (art == null) art = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
@@ -304,6 +364,153 @@ public class MediaListener extends NotificationListenerService {
         lastNowBarKey = "";
         lastNowBarLine = null;
         lastNowBarBucket = -1L;
+    }
+
+    // ----- sleep timer -----
+    private void checkSleepTimer(SharedPreferences prefs, MediaController controller,
+                                 String key, boolean playing,
+                                 long positionMs, long durationSec) {
+        if (!playing) return;
+        long sleepAt = prefs.getLong("sleepAtMs", 0L);
+        String endKey = prefs.getString("sleepEndKey", "");
+        boolean due = sleepAt > 0 && System.currentTimeMillis() >= sleepAt;
+        if (!due && !endKey.isEmpty()) {
+            // End of song: pause near the end, or as soon as the track changes.
+            due = !key.equals(endKey)
+                    || (durationSec > 0 && positionMs >= durationSec * 1000L - 800L);
+        }
+        if (!due) return;
+        prefs.edit().remove("sleepAtMs").remove("sleepEndKey").apply();
+        try {
+            controller.getTransportControls().pause();
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ----- AOD lyric notification -----
+    private void updateAod(SharedPreferences prefs, String title, String artist,
+                           String line, boolean playing) {
+        boolean enabled = prefs.getBoolean("aodEnabled", false);
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        boolean screenOn = pm == null || pm.isInteractive();
+        if (!enabled || !playing || screenOn || line == null || line.isEmpty()) {
+            cancelAod();
+            return;
+        }
+        if (line.equals(lastAodLine)) return;
+        lastAodLine = line;
+        NotificationManager nm =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null || !nm.areNotificationsEnabled()) return;
+        if (Build.VERSION.SDK_INT >= 26
+                && nm.getNotificationChannel("aod_lyric") == null) {
+            NotificationChannel ch = new NotificationChannel(
+                    "aod_lyric", "AOD lyric", NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription("Current lyric line on the lock screen / AOD");
+            ch.setSound(null, null);
+            ch.enableVibration(false);
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+        Intent open = new Intent(this, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent openPi = PendingIntent.getActivity(
+                this, 22, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, "aod_lyric")
+                : new Notification.Builder(this);
+        b.setSmallIcon(R.drawable.ic_stat_nowplaying)
+                .setContentTitle("♪  " + line)
+                .setContentText(artist == null || artist.isEmpty()
+                        ? title : title + " — " + artist)
+                .setContentIntent(openPi)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setVisibility(Notification.VISIBILITY_PUBLIC);
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
+        nm.notify(4206, b.build());
+    }
+
+    private void cancelAod() {
+        if (lastAodLine == null) return;
+        lastAodLine = null;
+        NotificationManager nm =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(4206);
+    }
+
+    // ----- watch lyric notification (mirrors to Galaxy Watch / Wear) -----
+    private void updateWatch(SharedPreferences prefs, String title,
+                             String artist, String line, boolean playing) {
+        boolean enabled = prefs.getBoolean("watchEnabled", false);
+        if (!enabled || !playing || line == null || line.isEmpty()) {
+            cancelWatch();
+            return;
+        }
+        if (line.equals(lastWatchLine)) return;
+        lastWatchLine = line;
+        NotificationManager nm =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null || !nm.areNotificationsEnabled()) return;
+        if (Build.VERSION.SDK_INT >= 26
+                && nm.getNotificationChannel("watch_lyric") == null) {
+            NotificationChannel ch = new NotificationChannel(
+                    "watch_lyric", "Watch lyric",
+                    NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription("Current lyric line, mirrored to your watch");
+            ch.setSound(null, null);
+            ch.enableVibration(false);
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+        Intent open = new Intent(this, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent openPi = PendingIntent.getActivity(
+                this, 23, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, "watch_lyric")
+                : new Notification.Builder(this);
+        b.setSmallIcon(R.drawable.ic_stat_nowplaying)
+                .setContentTitle("♪  " + line)
+                .setContentText(artist == null || artist.isEmpty()
+                        ? title : title + " — " + artist)
+                .setContentIntent(openPi)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setVisibility(Notification.VISIBILITY_PUBLIC);
+        if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_LOW);
+        nm.notify(4207, b.build());
+    }
+
+    private void cancelWatch() {
+        if (lastWatchLine == null) return;
+        lastWatchLine = null;
+        NotificationManager nm =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(4207);
+    }
+
+    /** Remember a good line for tomorrow's daily-lyric notification. */
+    private void stashDailyLine(SharedPreferences prefs, String title,
+                                String artist, String line) {
+        if (line == null || line.length() < 12 || line.length() > 90) return;
+        if (line.contains("♪") || line.equals(lastDailyLine)) return;
+        lastDailyLine = line;
+        prefs.edit()
+                .putString("dailyLine", line)
+                .putString("dailyTitle", title == null ? "" : title)
+                .putString("dailyArtist", artist == null ? "" : artist)
+                .apply();
     }
 
     private MediaController pickPlaying() {

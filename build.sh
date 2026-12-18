@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 SDK="$HOME/workspace/nowplaying/sdk"
 BT="$SDK/build-tools/34.0.0"
 AJ="$SDK/platforms/android-33/android.jar"
-OUT="$HOME/workspace/your_files/NowPlaying-1.6.apk"
+OUT="$HOME/workspace/your_files/NowPlaying-1.7-beta.apk"
 
 rm -rf build
 mkdir -p build/gen build/classes build/dex "$HOME/workspace/your_files"

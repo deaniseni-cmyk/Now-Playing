@@ -91,3 +91,20 @@ Never commit the keystore or its password.
 - Package: `com.nowplaying.glass` · Min SDK 21 · Target SDK 33
 - Lyrics are provided by LRCLIB and belong to their respective owners.
 - This is a personal project, built for one phone and one car.
+
+## What's new in 1.7
+
+- **Xiaomi Hyper Island (beta, untested)** — the pill notification carries a
+  HyperOS Focus Notification payload on Xiaomi/Redmi/POCO phones. We still
+  don't have a Xiaomi tester, so this is unverified — please try it and
+  report back.
+- **Home screen widget** — cover, title, artist and current lyric line.
+- **Fun extras** (sparkles icon) — karaoke duet colours, mood themes,
+  shake to skip, party mode, TV mode, lyric quiz, daily lyric, watch lyric.
+- **Advanced settings** — lyric size/spacing, visualizer height/speed,
+  background glow, cover roundness, pill refresh rate and more.
+- **Better translations and auto-lyrics** — repeated lines translate once,
+  syllable-weighted auto timing, smarter song matching.
+- Lyric share cards, per-song sync offset, offline lyric cache, AOD lyric
+  line, romanization, sleep timer, listening stats, tap-a-word dictionary,
+  hear-the-line speaker, drag-to-seek progress bar.

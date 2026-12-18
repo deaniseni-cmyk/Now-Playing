@@ -97,18 +97,27 @@ final class NowBar {
         long remaining = Math.max(0L, durationSec - positionSec);
         b.setShowWhen(false);
 
-        b.addAction(playing ? R.drawable.ic_pause : R.drawable.ic_play,
-                playing ? "Pause" : "Play",
-                actionPi(ctx, NowBarReceiver.ACTION_PLAY_PAUSE, 11));
-        b.addAction(R.drawable.ic_next, "Next",
-                actionPi(ctx, NowBarReceiver.ACTION_NEXT, 12));
-        b.addAction(R.drawable.ic_hide, "Hide",
-                actionPi(ctx, NowBarReceiver.ACTION_HIDE, 13));
+        // Icon + label buttons: Samsung renders the label chip, so put the
+        // symbol in the label too; the drawable icon shows where supported.
+        b.addAction(iconAction(playing ? R.drawable.ic_pause : R.drawable.ic_play,
+                playing ? "\u275A\u275A Pause" : "\u25B6 Play",
+                actionPi(ctx, NowBarReceiver.ACTION_PLAY_PAUSE, 11), 0));
+        b.addAction(iconAction(R.drawable.ic_next, "\u23ED Next",
+                actionPi(ctx, NowBarReceiver.ACTION_NEXT, 12), 0));
+        b.addAction(iconAction(R.drawable.ic_hide, "\u2715 Hide",
+                actionPi(ctx, NowBarReceiver.ACTION_HIDE, 13), 4));
 
         // Ask Android 16+ to promote this to a Live Update. The typed constant
         // only exists from API 36.1, so use its documented string key.
         Bundle extras = new Bundle();
         extras.putBoolean("android.requestPromotedOngoing", true);
+        // Xiaomi Hyper Island (HyperOS Focus Notification): same pill,
+        // extra payload only Xiaomi SystemUI reads. Samsung ignores it.
+        // Untested — Dean has no Xiaomi; shipped as 1.7 beta for testers.
+        Bundle hyper = hyperIslandExtras(ctx, title, artist, line, remaining,
+                durationSec, positionSec, accent,
+                cachedLargeIcon(title, artist, album, art, accent, levels, positionMs));
+        if (hyper != null) extras.putAll(hyper);
         b.addExtras(extras);
 
         // ProgressStyle pill for the Now Bar / lock screen. Painted hills
@@ -124,6 +133,71 @@ final class NowBar {
         applyShortCriticalText(b, playing ? "-" + clock(remaining) : "❚❚");
 
         nm.notify(NOTIF_ID, b.build());
+    }
+
+    private static boolean isXiaomi() {
+        String m = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(Locale.US);
+        return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco");
+    }
+
+    private static Bundle hyperIslandExtras(Context ctx, String title, String artist,
+                                            String line, long remaining, long durationSec,
+                                            long positionSec, int accent, Bitmap cover) {
+        if (!isXiaomi()) return null;
+        try {
+            String lyric = line == null || line.isEmpty() ? title : line;
+            String pic = "miui.focus.pic_cover";
+            org.json.JSONObject picInfo = new org.json.JSONObject()
+                    .put("type", 1).put("pic", pic);
+            org.json.JSONObject big = new org.json.JSONObject()
+                    .put("imageTextInfoLeft", new org.json.JSONObject()
+                            .put("type", 1)
+                            .put("picInfo", picInfo)
+                            .put("textInfo", new org.json.JSONObject()
+                                    .put("title", lyric)
+                                    .put("content", artist == null ? "" : artist)))
+                    .put("imageTextInfoRight", new org.json.JSONObject()
+                            .put("type", 2)
+                            .put("textInfo", new org.json.JSONObject()
+                                    .put("title", "-" + clock(remaining))));
+            org.json.JSONObject island = new org.json.JSONObject()
+                    .put("islandProperty", 1)
+                    .put("islandPriority", 2)
+                    .put("bigIslandArea", big)
+                    .put("smallIslandArea", new org.json.JSONObject()
+                            .put("picInfo", picInfo));
+            int progress = durationSec > 0
+                    ? (int) Math.min(100, positionSec * 100 / durationSec) : 0;
+            org.json.JSONObject param = new org.json.JSONObject()
+                    .put("protocol", 3)
+                    .put("business", "nowplaying_lyrics")
+                    .put("updatable", true)
+                    .put("ticker", lyric)
+                    .put("tickerPic", pic)
+                    .put("aodTitle", lyric)
+                    .put("aodPic", pic)
+                    .put("enableFloat", true)
+                    .put("isShowNotification", true)
+                    .put("param_island", island)
+                    .put("coverInfo", new org.json.JSONObject()
+                            .put("picCover", pic)
+                            .put("title", title)
+                            .put("content", artist == null ? "" : artist)
+                            .put("subContent", lyric))
+                    .put("progressInfo", new org.json.JSONObject()
+                            .put("progress", progress)
+                            .put("colorProgress",
+                                    String.format(Locale.US, "#%06X", accent & 0xFFFFFF)));
+            org.json.JSONObject root = new org.json.JSONObject().put("param_v2", param);
+            Bundle pics = new Bundle();
+            if (cover != null) pics.putParcelable(pic, cover);
+            Bundle out = new Bundle();
+            out.putString("miui.focus.param", root.toString());
+            out.putBundle("miui.focus.pics", pics);
+            return out;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     static void cancel(Context ctx) {
@@ -231,6 +305,14 @@ final class NowBar {
             cachedLargeIconKey = key;
         }
         return cachedLargeIcon;
+    }
+
+    private static Notification.Action iconAction(int icon, String title, PendingIntent pi, int semantic) {
+        Notification.Action.Builder ab = new Notification.Action.Builder(icon, title, pi);
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            ab.setSemanticAction(semantic);
+        }
+        return ab.build();
     }
 
     private static PendingIntent actionPi(Context ctx, String action, int requestCode) {
